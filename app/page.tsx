@@ -2441,6 +2441,12 @@ useEffect(() => {
     const loadedPortalRole = data?.portal_role as MissionControlPortalRole | undefined;
     const fieldOpsRoute = new URLSearchParams(window.location.search).get("view") === "fieldops";
     const fieldOpsRole = ["field_ops", "dc_field_ops", "west_coast_field_ops"].includes(loadedPortalRole || "");
+    setIsFieldOpsView(fieldOpsRoute && (fieldOpsRole || loadedType === "admin" || loadedType === "logistics"));
+    // Field Ops always opens the complete three-panel workspace: requests and
+    // fulfillment at left, REMs in the middle, and coverage at right.
+    if (fieldOpsRoute && (fieldOpsRole || loadedType === "admin" || loadedType === "logistics")) {
+      setCrewRequestPanelOpen(true);
+    }
     setUserType(
       fieldOpsRoute && (fieldOpsRole || loadedType === "admin")
         ? "logistics"
@@ -2792,7 +2798,11 @@ const mobileFeedUrl = (url?: string | null) => {
 };
 
 
-  const [crewRequestPanelOpen, setCrewRequestPanelOpen] = useState(false); 
+  const [crewRequestPanelOpen, setCrewRequestPanelOpen] = useState(false);
+  // Field Ops is deliberately the existing logistics workspace, not a second
+  // scheduling product.  Keeping this as a distinct view flag lets the same
+  // proven request / REM / assignment panels be used without changing Desk.
+  const [isFieldOpsView, setIsFieldOpsView] = useState(false);
 const [nativeRequestOpen, setNativeRequestOpen] = useState(false);
 const [nativeRequestEditingId, setNativeRequestEditingId] = useState<string | null>(null);
 const [nativeRequestEditingRequestId, setNativeRequestEditingRequestId] = useState<string | null>(null);
@@ -2883,7 +2893,6 @@ const [nativeResourceDatesOpen, setNativeResourceDatesOpen] = useState<"audio" |
   const [assignmentSaving, setAssignmentSaving] = useState(false);
 
   const [assignments, setAssignments] = useState<Assignment[]>([]);
-  const [staffAvailability, setStaffAvailability] = useState<Array<{ contact_id: string; availability_date: string; status: string }>>([]);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [freelancerProfiles, setFreelancerProfiles] = useState<Record<string, FreelancerProfile>>({});
@@ -5103,10 +5112,6 @@ useEffect(() => {
     }
 
     setAssignments(allAssignments);
-    const { data: availability } = await supabase
-      .from("staff_availability")
-      .select("contact_id, availability_date, status");
-    setStaffAvailability(availability || []);
   };
 
   const fetchActivityLog = async () => {
@@ -6492,6 +6497,17 @@ for (const row of photogs) {
     setNativeResourceDatesOpen(null);
     setNativeRequestOpen(true);
   };
+
+  // Producer and reporter portals intentionally link back to the single,
+  // canonical request form.  The old route kept the query string but never
+  // opened the form, so it looked like a redirect to Logistics.
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    if (new URLSearchParams(window.location.search).get("v2") !== "request") return;
+
+    openNativeCrewRequest();
+    window.history.replaceState({}, "", window.location.pathname);
+  }, [session?.user?.id]);
 
   const openNativeCrewRequestForEdit = async (request: Assignment) => {
     setStatus("");
@@ -8553,7 +8569,6 @@ const renderCrewRows = (
   roleForManual?: "photog" | "audio" | "reporter" | "producer",
   onAdditionalRoleDrop?: () => void
 ) => {
-  const assignmentDates = dayBlocks.map((day) => day.date).filter(Boolean);
   const addSelectedContact = (contactId: string) => {
     if (contactId === "add_new") {
       setGroup([...group, { ...emptyCrewRow(), mode: "manual" }]);
@@ -8578,13 +8593,7 @@ const renderCrewRows = (
 
   const pickerKey = roleForManual || label.toLowerCase();
   const pickerSearch = crewContactSearches[pickerKey] || "";
-  // Field Ops marks staff as Working per date. Keep staff photogs out of the
-  // fulfillment picker unless they are scheduled for at least one requested
-  // shoot day; partial coverage remains available after selection.
-  const eligibleOptions = roleForManual === "photog"
-    ? options.filter((contact) => contact.staff_or_freelance !== "staff" || assignmentDates.some((date) => staffAvailability.some((entry) => entry.contact_id === contact.id && entry.availability_date === date && entry.status === "working")))
-    : options;
-  const sortedOptions = [...eligibleOptions].sort((a, b) =>
+  const sortedOptions = [...options].sort((a, b) =>
     a.full_name.localeCompare(b.full_name)
   );
   const matchingOptions = pickerSearch.trim()
@@ -12495,7 +12504,7 @@ return (
     {mobileSection === "more" && (
       <section className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-3">
         {userType === "admin" && <button type="button" onClick={openManageUsers} className="w-full rounded-lg bg-cyan-700 px-3 py-3 text-left text-sm font-semibold">Admin</button>}
-        <a href="/operations" className="block w-full rounded-lg bg-violet-700 px-3 py-3 text-left text-sm font-semibold">Field Ops</a>
+        <a href="/?view=fieldops" className="block w-full rounded-lg bg-violet-700 px-3 py-3 text-left text-sm font-semibold">Field Ops</a>
         <button type="button" onClick={() => setShowDeskView(true)} className="w-full rounded-lg bg-slate-800 px-3 py-3 text-left text-sm font-semibold">Open Desk View</button>
         <button type="button" onClick={() => { setActiveTab("archive"); setMobileSection("assignments"); }} className="w-full rounded-lg bg-slate-800 px-3 py-3 text-left text-sm font-semibold">Archive</button>
         <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-red-950 px-3 py-3 text-left text-sm font-semibold">Log Out</button>
@@ -12523,7 +12532,7 @@ return (
       alt="MS NOW"
       className="h-10 w-10 object-contain"
     />
-    <div className="text-lg font-bold">Newsgathering Logistics Mission Control</div>
+    <div className="text-lg font-bold">{isFieldOpsView ? "Field Operations Mission Control" : "Newsgathering Logistics Mission Control"}</div>
   </div>
 
   <div className="flex items-center gap-2">
@@ -12536,12 +12545,11 @@ return (
         Admin
       </button>
     )}
-    <a
-      href="/operations"
-      className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600"
-    >
-      Field Ops
-    </a>
+    {isFieldOpsView ? (
+      <a href="/" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Logistics View</a>
+    ) : (
+      <a href="/?view=fieldops" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Field Ops</a>
+    )}
     <button
       type="button"
       onClick={() => setShowDeskView(true)}
