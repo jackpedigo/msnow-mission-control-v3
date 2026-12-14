@@ -2443,7 +2443,6 @@ useEffect(() => {
     const fieldOpsRole = ["field_ops", "dc_field_ops", "west_coast_field_ops"].includes(loadedPortalRole || "");
     const canOpenFieldOps = fieldOpsRole || loadedType === "admin" || loadedType === "logistics";
     setIsFieldOpsView(fieldOpsRoute && canOpenFieldOps);
-    if (fieldOpsRoute && canOpenFieldOps) setCrewRequestPanelOpen(true);
     setUserType(
       fieldOpsRoute && canOpenFieldOps
         ? "logistics"
@@ -2798,6 +2797,11 @@ const mobileFeedUrl = (url?: string | null) => {
 
   const [crewRequestPanelOpen, setCrewRequestPanelOpen] = useState(false);
   const [isFieldOpsView, setIsFieldOpsView] = useState(false);
+  const [fieldOpsCalendarMode, setFieldOpsCalendarMode] = useState<"month" | "week">("month");
+  const [fieldOpsCalendarMonth, setFieldOpsCalendarMonth] = useState(() => new Date());
+  const [fieldOpsWeekStart, setFieldOpsWeekStart] = useState(() => etDateString());
+  const [fieldOpsSelectedDate, setFieldOpsSelectedDate] = useState<string | null>(null);
+  const [fieldOpsMapDate, setFieldOpsMapDate] = useState(() => etDateString());
 const [nativeRequestOpen, setNativeRequestOpen] = useState(false);
 const [nativeRequestEditingId, setNativeRequestEditingId] = useState<string | null>(null);
 const [nativeRequestEditingRequestId, setNativeRequestEditingRequestId] = useState<string | null>(null);
@@ -2888,6 +2892,11 @@ const [nativeResourceDatesOpen, setNativeResourceDatesOpen] = useState<"audio" |
   const [assignmentSaving, setAssignmentSaving] = useState(false);
 
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  useEffect(() => {
+    if (!isFieldOpsView) return;
+    const availableDates = [...new Set(assignments.map((assignment) => assignment.coverage_date).filter((date): date is string => Boolean(date)))].sort();
+    if (availableDates.length && !availableDates.includes(fieldOpsMapDate)) setFieldOpsMapDate(availableDates[0]);
+  }, [isFieldOpsView, assignments, fieldOpsMapDate]);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [freelancerProfiles, setFreelancerProfiles] = useState<Record<string, FreelancerProfile>>({});
@@ -12589,7 +12598,7 @@ return (
   </div>
 </div>
 
-<div className={`${crewRequestPanelOpen ? "grid" : "hidden"} min-h-0 flex-1 grid-cols-1 gap-6 md:grid xl:grid-cols-[1fr_1fr_1fr]`}>
+<div className={`${crewRequestPanelOpen || isFieldOpsView ? "grid" : "hidden"} min-h-0 flex-1 grid-cols-1 gap-6 md:grid xl:grid-cols-[1fr_1fr_1fr]`}>
       
 
 <section className="h-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-6">
@@ -13732,9 +13741,12 @@ return (
   </div>
 
   <div className="min-h-0 flex-1">
+  {isFieldOpsView && <div className="mb-2 flex justify-end"><select value={fieldOpsMapDate} onChange={(event) => setFieldOpsMapDate(event.target.value)} className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs">{[...new Set(assignments.map((assignment) => assignment.coverage_date).filter(Boolean))].sort().map((date) => <option key={date} value={date}>{formatLongDate(date)}</option>)}</select></div>}
   <CoverageMap
     assignments={
-      activeTab === "planning"
+      isFieldOpsView
+        ? assignments.filter((assignment) => assignment.coverage_date === fieldOpsMapDate && assignment.status === "fulfilled")
+        : activeTab === "planning"
         ? tabAssignments.filter((assignment, index, all) => {
             const key = assignment.crew_request_group_id || assignment.id;
 
@@ -13775,24 +13787,25 @@ return (
 
 
 <section className="hidden md:block h-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-6">
-  {isFieldOpsView ? (
-    <div>
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <div><div className="text-lg font-bold">Confirmed shoots</div><div className="text-xs text-slate-400">Click Edit to open the existing fulfillment pane at left.</div></div>
-      </div>
-      <div className="grid grid-cols-1 gap-3">
-        {Array.from({ length: 7 }, (_, index) => addDays(todayStr, index)).map((date) => {
-          const shoots = assignments
-            .filter((assignment) => assignment.coverage_date === date && assignment.status === "fulfilled")
-            .sort((a, b) => (a.live_ready_time_et || a.roll_time_et || "").localeCompare(b.live_ready_time_et || b.roll_time_et || ""));
-          return <section key={date} className="rounded-xl border border-slate-700 bg-slate-800 p-3">
-            <div className="mb-2 text-sm font-bold">{formatLongDate(date)}</div>
-            {shoots.length ? <div className="space-y-2">{shoots.map((assignment) => <div key={assignment.id} className="rounded-lg border border-slate-700 bg-slate-900 p-3"><div className="text-xs font-semibold text-cyan-200">{assignment.live_ready_time_et || assignment.roll_time_et || "Time TBD"}</div><div className="mt-1 font-semibold">{assignment.state ? `${assignment.state}/` : ""}{assignment.title}</div><div className="mt-1 text-xs text-slate-400">{assignment.location_label || [assignment.city, assignment.state].filter(Boolean).join(", ")}</div><button type="button" onClick={async () => { if (await acquireEditLock(assignment)) openDraft(assignment); }} className="mt-3 rounded bg-slate-700 px-3 py-1 text-xs font-semibold hover:bg-slate-600">Edit</button></div>)}</div> : <div className="py-2 text-xs text-slate-500">No confirmed shoots.</div>}
-          </section>;
-        })}
-      </div>
-    </div>
-  ) : <>
+  {isFieldOpsView ? (() => {
+    const year = fieldOpsCalendarMonth.getFullYear();
+    const month = fieldOpsCalendarMonth.getMonth();
+    const monthStart = new Date(year, month, 1);
+    const gridStart = new Date(year, month, 1 - monthStart.getDay());
+    const visibleDates = fieldOpsCalendarMode === "month"
+      ? Array.from({ length: 42 }, (_, index) => addDays(gridStart.toISOString().slice(0, 10), index))
+      : Array.from({ length: 7 }, (_, index) => addDays(fieldOpsWeekStart, index));
+    const selectedShoots = fieldOpsSelectedDate ? assignments.filter((assignment) => assignment.coverage_date === fieldOpsSelectedDate && assignment.status === "fulfilled") : [];
+    const displayTitle = fieldOpsCalendarMode === "month" ? fieldOpsCalendarMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" }) : `${formatLongDate(visibleDates[0])} – ${formatLongDate(visibleDates[6])}`;
+    const reporterSuffix = (assignment: Assignment) => (assignment.assignment_personnel || []).filter((person) => person.role === "reporter").map((person) => person.contacts?.full_name).filter(Boolean).join(", ");
+    return <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><div className="text-lg font-bold">Confirmed shoots</div><div className="text-xs text-slate-400">Select a day to review its shoots; Edit opens the left fulfillment pane.</div></div><div className="flex items-center gap-1"><button type="button" onClick={() => fieldOpsCalendarMode === "month" ? setFieldOpsCalendarMonth(new Date(year, month - 1, 1)) : setFieldOpsWeekStart(addDays(fieldOpsWeekStart, -7))} className="rounded bg-slate-700 px-2 py-1">‹</button><button type="button" onClick={() => { setFieldOpsCalendarMonth(new Date()); setFieldOpsWeekStart(todayStr); }} className="rounded bg-slate-700 px-2 py-1 text-xs">Today</button><button type="button" onClick={() => fieldOpsCalendarMode === "month" ? setFieldOpsCalendarMonth(new Date(year, month + 1, 1)) : setFieldOpsWeekStart(addDays(fieldOpsWeekStart, 7))} className="rounded bg-slate-700 px-2 py-1">›</button></div></div>
+      <div className="mb-3 flex items-center justify-between"><div className="font-semibold">{displayTitle}</div><div className="flex rounded bg-slate-800 p-1 text-xs"><button type="button" onClick={() => setFieldOpsCalendarMode("month")} className={`rounded px-2 py-1 ${fieldOpsCalendarMode === "month" ? "bg-cyan-700" : ""}`}>Month</button><button type="button" onClick={() => setFieldOpsCalendarMode("week")} className={`rounded px-2 py-1 ${fieldOpsCalendarMode === "week" ? "bg-cyan-700" : ""}`}>Week</button></div></div>
+      <div className="grid grid-cols-7 border border-slate-700 text-center text-[10px] font-semibold text-slate-400">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <div key={day} className="border-r border-slate-700 py-2 last:border-r-0">{day}</div>)}</div>
+      <div className="grid grid-cols-7 border-l border-b border-slate-700">{visibleDates.map((date) => { const shoots = assignments.filter((assignment) => assignment.coverage_date === date && assignment.status === "fulfilled"); const dateObj = new Date(`${date}T12:00:00`); const outsideMonth = fieldOpsCalendarMode === "month" && dateObj.getMonth() !== month; return <button key={date} type="button" onClick={() => setFieldOpsSelectedDate(date)} className={`min-h-24 border-r border-t border-slate-700 p-1.5 text-left hover:bg-slate-800 ${outsideMonth ? "bg-slate-950/60 text-slate-600" : "bg-slate-900"} ${date === todayStr ? "ring-1 ring-inset ring-cyan-400" : ""}`}><div className="mb-1 text-xs">{dateObj.getDate()}</div>{shoots.slice(0, 3).map((assignment) => <div key={assignment.id} className="mb-1 truncate rounded bg-cyan-950 px-1 py-0.5 text-[10px] text-cyan-100">{assignment.title}{reporterSuffix(assignment) ? ` (${reporterSuffix(assignment)})` : ""}</div>)}{shoots.length > 3 && <div className="text-[10px] text-slate-400">+{shoots.length - 3} more</div>}</button>; })}</div>
+      {fieldOpsSelectedDate && <div className="mt-4 rounded-xl border border-slate-700 bg-slate-800 p-3"><div className="mb-3 flex items-center justify-between"><div className="font-semibold">{formatLongDate(fieldOpsSelectedDate)}</div><button type="button" onClick={() => setFieldOpsSelectedDate(null)} className="text-xs text-slate-400">Close</button></div>{selectedShoots.length ? <div className="space-y-2">{selectedShoots.map((assignment) => <div key={assignment.id} className="rounded-lg border border-slate-700 bg-slate-900 p-3"><div className="text-xs font-semibold text-cyan-200">{assignment.live_ready_time_et || assignment.roll_time_et || "Time TBD"}</div><div className="mt-1 font-semibold">{assignment.title}{reporterSuffix(assignment) ? ` (${reporterSuffix(assignment)})` : ""}</div><button type="button" onClick={async () => { if (await acquireEditLock(assignment)) openDraft(assignment); }} className="mt-2 rounded bg-slate-700 px-3 py-1 text-xs font-semibold">Edit</button></div>)}</div> : <div className="text-sm text-slate-500">No confirmed shoots.</div>}</div>}
+    </div>;
+  })() : <>
   <div className="mb-4 flex flex-wrap items-center gap-2">
 
 

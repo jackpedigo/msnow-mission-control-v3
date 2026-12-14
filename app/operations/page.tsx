@@ -258,6 +258,9 @@ function OpsMap({ staff, assignments, availability, title = "Crew map" }: { staf
   const dates = [...new Set(assignments.map((assignment) => assignment.coverage_date).filter(Boolean) as string[])].sort();
   const dayAssignments = assignments.filter((assignment) => assignment.coverage_date === coverageDate);
   const dayAvailability = availability.filter((entry) => entry.availability_date === coverageDate);
+  useEffect(() => {
+    if (dates.length && !dates.includes(coverageDate)) setCoverageDate(dates[0]);
+  }, [coverageDate, dates.join("|")]);
   useEffect(() => { if (!node.current || map.current || !process.env.NEXT_PUBLIC_MAPBOX_TOKEN) return; map.current = new mapboxgl.Map({ container: node.current, style: "mapbox://styles/mapbox/dark-v11", center: [-98, 38], zoom: 3 }); map.current.addControl(new mapboxgl.NavigationControl(), "top-right"); }, []);
   useEffect(() => {
     if (!map.current) return;
