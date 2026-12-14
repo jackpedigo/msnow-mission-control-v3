@@ -12581,6 +12581,7 @@ return (
     ) : (
       <a href="/?view=fieldops" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Field Ops</a>
     )}
+    {isFieldOpsView && <a href="/operations" className="rounded bg-slate-700 px-3 py-1 text-xs font-semibold hover:bg-slate-600">People Views</a>}
     <button
       type="button"
       onClick={() => setShowDeskView(true)}
@@ -13787,7 +13788,7 @@ return (
 
 
 <section className="hidden md:block h-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-6">
-  {isFieldOpsView ? (() => {
+  {false ? (() => {
     const year = fieldOpsCalendarMonth.getFullYear();
     const month = fieldOpsCalendarMonth.getMonth();
     const monthStart = new Date(year, month, 1);
@@ -14033,7 +14034,7 @@ return (
                 </button>
               )}
 
-              {(!isSpecialRemote(a) || a.special_type === "custom_remote") && a.status === "fulfilled" && (
+              {!isFieldOpsView && (!isSpecialRemote(a) || a.special_type === "custom_remote") && a.status === "fulfilled" && (
                 <button
                   type="button"
                   disabled={hasEntireShootEmailBeenSent(a) && !shootEmailNeedsUpdate(a)}
@@ -14133,7 +14134,7 @@ return (
             </button>
           )}
 
-        {(!isSpecialRemote(a) || a.special_type === "custom_remote") && a.status === "fulfilled" && (
+        {!isFieldOpsView && (!isSpecialRemote(a) || a.special_type === "custom_remote") && a.status === "fulfilled" && (
           <button
             type="button"
             disabled={hasEntireShootEmailBeenSent(a) && !shootEmailNeedsUpdate(a)}
