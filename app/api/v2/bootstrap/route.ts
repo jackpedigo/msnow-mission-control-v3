@@ -68,13 +68,23 @@ export async function GET(request: NextRequest) {
       : { data: [], error: null };
     if (staffError) throw staffError;
 
+    const { data: portalContacts, error: portalContactsError } = caller.role === "admin"
+      ? await admin
+          .from("contacts")
+          .select("id, full_name, role_type, staff_or_freelance, base_city, base_state, field_ops_region, latitude, longitude, phone, email, is_active")
+          .eq("is_active", true)
+          .in("role_type", ["reporter", "producer", "photog"])
+          .order("full_name")
+      : { data: [], error: null };
+    if (portalContactsError) throw portalContactsError;
+
     const scopedStaff = (staff || []).filter((person: any) => {
       if (!caller.regionScope || caller.regionScope === "all") return true;
       if (person.field_ops_region) return person.field_ops_region === caller.regionScope;
       const state = String(person.base_state || "").toUpperCase();
       return caller.regionScope === "dc" ? ["DC", "MD", "VA"].includes(state) : ["CA", "OR", "WA", "NV", "AZ"].includes(state);
     });
-    return NextResponse.json({ caller, assignments: assignments || [], availability: availability || [], checkIns: checkIns || [], notifications: notifications || [], staff: scopedStaff });
+    return NextResponse.json({ caller, assignments: assignments || [], availability: availability || [], checkIns: checkIns || [], notifications: notifications || [], staff: scopedStaff, portalContacts: portalContacts || [] });
   } catch (error: any) {
     console.error("V2 bootstrap error", error);
     return jsonError(error?.message || "Could not load Field Operations.", error?.message === "Unauthorized." ? 401 : 500);

@@ -2462,6 +2462,12 @@ useEffect(() => {
   window.location.assign("/operations");
 }, [portalRole]);
 
+useEffect(() => {
+  if (userType === "admin" && new URLSearchParams(window.location.search).get("view") === "desk") {
+    setShowDeskView(true);
+  }
+}, [userType]);
+
 const loadManagedUsers = async () => {
   if (userType !== "admin") return;
 
