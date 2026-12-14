@@ -2438,12 +2438,16 @@ useEffect(() => {
     }
 
     const loadedType = data?.user_type as MissionControlUserType | undefined;
+    const loadedPortalRole = data?.portal_role as MissionControlPortalRole | undefined;
+    const fieldOpsRoute = new URLSearchParams(window.location.search).get("view") === "fieldops";
+    const fieldOpsRole = ["field_ops", "dc_field_ops", "west_coast_field_ops"].includes(loadedPortalRole || "");
     setUserType(
-      loadedType === "admin" || loadedType === "logistics" || loadedType === "desk"
+      fieldOpsRoute && (fieldOpsRole || loadedType === "admin")
+        ? "logistics"
+        : loadedType === "admin" || loadedType === "logistics" || loadedType === "desk"
         ? loadedType
         : "desk"
     );
-    const loadedPortalRole = data?.portal_role as MissionControlPortalRole | undefined;
     setPortalRole(
       ["admin", "logistics", "desk", "field_ops", "dc_field_ops", "west_coast_field_ops", "producer", "reporter", "staff_photog"].includes(loadedPortalRole || "")
         ? loadedPortalRole!
@@ -2456,6 +2460,7 @@ useEffect(() => {
 
 useEffect(() => {
   if (!portalRole || ["admin", "logistics", "desk"].includes(portalRole)) return;
+  if (new URLSearchParams(window.location.search).get("view") === "fieldops") return;
   // Producer/reporter request links intentionally open the existing request
   // workflow rather than bouncing straight back into their portal.
   if (new URLSearchParams(window.location.search).get("v2") === "request") return;

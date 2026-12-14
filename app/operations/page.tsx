@@ -72,6 +72,11 @@ export default function OperationsPage() {
     return () => listener.subscription.unsubscribe();
   }, []);
   useEffect(() => { if (session) reload(session); else setLoading(false); }, [session, reload]);
+  useEffect(() => {
+    if (["field_ops", "dc_field_ops", "west_coast_field_ops"].includes(data?.caller.role || "")) {
+      window.location.replace("/?view=fieldops");
+    }
+  }, [data?.caller.role]);
 
   if (!session) return <Login />;
   if (loading) return <main className="grid min-h-screen place-items-center bg-slate-950 text-slate-300">Loading…</main>;
