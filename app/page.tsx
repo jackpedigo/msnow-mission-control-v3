@@ -13741,7 +13741,7 @@ return (
   </div>
 
   <div className="min-h-0 flex-1">
-  {isFieldOpsView && <div className="mb-2 flex justify-end"><select value={fieldOpsMapDate} onChange={(event) => setFieldOpsMapDate(event.target.value)} className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs">{[...new Set(assignments.map((assignment) => assignment.coverage_date).filter(Boolean))].sort().map((date) => <option key={date} value={date}>{formatLongDate(date)}</option>)}</select></div>}
+  {isFieldOpsView && <div className="mb-2 flex justify-end"><select value={fieldOpsMapDate} onChange={(event) => setFieldOpsMapDate(event.target.value)} className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs">{[...new Set(assignments.map((assignment) => assignment.coverage_date).filter((date): date is string => Boolean(date)))].sort().map((date) => <option key={date} value={date}>{formatLongDate(date)}</option>)}</select></div>}
   <CoverageMap
     assignments={
       isFieldOpsView
