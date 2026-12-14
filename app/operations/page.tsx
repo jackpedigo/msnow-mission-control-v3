@@ -107,7 +107,7 @@ export default function OperationsPage() {
         <a href="/" className="rounded-lg bg-slate-700 px-3 py-2 text-sm">Mission Control</a><button onClick={() => supabase.auth.signOut()} className="rounded-lg bg-slate-700 px-3 py-2 text-sm">Log out</button>
       </div>
     </header>
-    {fieldOps ? <PhotogSchedule data={data} staff={staff} days={days} weekStart={weekStart} setWeekStart={setWeekStart} onOpenAssignment={setSelectedAssignment} onEditAvailability={setAvailabilityCell} /> : <IndividualPortal role={viewingRole} contactId={viewingContactId} assignments={individualAssignments} checkIns={data.checkIns} session={session} reload={reload} />}
+    {fieldOps ? <FieldOpsCalendar data={data} days={days} weekStart={weekStart} setWeekStart={setWeekStart} onOpenAssignment={setSelectedAssignment} /> : <IndividualPortal role={viewingRole} contactId={viewingContactId} assignments={individualAssignments} checkIns={data.checkIns} session={session} reload={reload} />}
     {portalCrewRequestOpen && <PortalCrewRequestOverlay onClose={() => setPortalCrewRequestOpen(false)} onSaved={reload} />}
     {selectedAssignment && <AssignmentDetails assignment={selectedAssignment} checkIns={data.checkIns} onClose={() => setSelectedAssignment(null)} />}
     {availabilityCell && <AvailabilityModal staff={availabilityCell.staff} date={availabilityCell.date} entry={data.availability.find((item) => item.contact_id === availabilityCell.staff.id && item.availability_date === availabilityCell.date)} session={session} onClose={() => setAvailabilityCell(null)} onSaved={async () => { setAvailabilityCell(null); await reload(); }} />}
@@ -165,6 +165,24 @@ function FieldOps({ data, staff, days, weekStart, setWeekStart, session, reload,
 }
 
 function uniqueRequests(rows: Assignment[]) { const seen = new Set<string>(); return rows.filter((row) => { const key = row.work_order_number || row.id; if (seen.has(key)) return false; seen.add(key); return true; }); }
+
+function FieldOpsCalendar({ data, days, weekStart, setWeekStart, onOpenAssignment }: { data: Bootstrap; days: string[]; weekStart: Date; setWeekStart: (date: Date) => void; onOpenAssignment: (assignment: Assignment) => void }) {
+  const requests = uniqueRequests(data.requests || []);
+  const confirmed = data.assignments.filter((assignment) => assignment.status !== "needs_crew" && assignment.status !== "canceled");
+
+  return <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+    <aside className="space-y-4">
+      <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+        <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Incoming crew requests</h2><span className="rounded bg-cyan-900 px-2 py-0.5 text-xs">{requests.length}</span></div>
+        {requests.length ? <div className="space-y-2">{requests.map((request) => <button key={request.id} type="button" onClick={() => onOpenAssignment(request)} className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-left hover:border-cyan-600"><div className="font-semibold">{request.title}</div><div className="mt-1 text-xs text-slate-400">{request.coverage_date} · {assignmentTime(request)}</div><div className="mt-1 text-xs text-slate-300">{[request.city, request.state].filter(Boolean).join(", ") || request.location_label || "Location TBD"}</div>{request.special_payload?.request_firmness === "tentative" && <span className="mt-2 inline-block rounded bg-amber-800 px-1.5 py-0.5 text-[10px] font-bold">TENTATIVE</span>}</button>)}</div> : <p className="text-sm text-slate-400">No incoming requests.</p>}
+      </section>
+    </aside>
+    <section className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-bold">Confirmed shoots</h2><p className="text-sm text-slate-400">Click a shoot to review or edit it. Shoot emails stay in Logistics.</p></div><div className="flex gap-2"><button type="button" onClick={() => setWeekStart(plusDays(weekStart, -7))} className="rounded-lg bg-slate-800 px-3 py-2">←</button><button type="button" onClick={() => setWeekStart(monday(new Date()))} className="rounded-lg bg-slate-800 px-3 py-2 text-sm">This week</button><button type="button" onClick={() => setWeekStart(plusDays(weekStart, 7))} className="rounded-lg bg-slate-800 px-3 py-2">→</button></div></div>
+      <div className="overflow-x-auto"><div className="grid min-w-[980px] grid-cols-7 divide-x divide-slate-700 rounded-xl border border-slate-700">{days.map((date) => { const shoots = confirmed.filter((assignment) => assignment.coverage_date === date); return <div key={date} className="min-h-[520px] p-2"><div className="border-b border-slate-700 pb-2 font-semibold">{dayTitle.format(new Date(`${date}T12:00:00Z`))}</div><div className="mt-3 space-y-2">{shoots.map((assignment) => <button key={assignment.id} type="button" onClick={() => onOpenAssignment(assignment)} className="w-full rounded-xl border border-cyan-900 bg-cyan-950/30 p-3 text-left hover:border-cyan-500"><div className="text-xs font-bold text-cyan-100">{assignmentTime(assignment)}</div><div className="mt-1 text-sm font-semibold leading-tight">{assignment.title}</div><div className="mt-1 text-xs text-slate-400">{[assignment.city, assignment.state].filter(Boolean).join(", ") || assignment.location_label}</div><div className="mt-2 text-xs text-slate-300">{assignment.assignment_personnel?.filter((person) => person.role === "photog").map((person) => person.contacts?.full_name).filter(Boolean).join(" · ") || "Crew TBD"}</div></button>)}{shoots.length === 0 && <div className="py-6 text-center text-xs text-slate-600">—</div>}</div></div>; })}</div></div>
+    </section>
+  </div>;
+}
 
 function IndividualPortal({ role, contactId, assignments, checkIns, session, reload }: { role: PortalRole; contactId: string; assignments: Assignment[]; checkIns: CheckIn[]; session: any; reload: () => Promise<void> }) {
   const today = iso(new Date());
