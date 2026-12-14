@@ -2381,6 +2381,12 @@ type ClientCommsRecipient = {
 const [userType, setUserType] = useState<MissionControlUserType | null>(null);
 const [portalRole, setPortalRole] = useState<MissionControlPortalRole | null>(null);
 const [showDeskView, setShowDeskView] = useState(false);
+const [isFieldOpsView, setIsFieldOpsView] = useState(false);
+const [fieldOpsCalendarMode, setFieldOpsCalendarMode] = useState<"month" | "week">("month");
+const [fieldOpsCalendarMonth, setFieldOpsCalendarMonth] = useState(() => new Date());
+const [fieldOpsWeekStart, setFieldOpsWeekStart] = useState(() => etDateString());
+const [fieldOpsSelectedDate, setFieldOpsSelectedDate] = useState<string | null>(null);
+const [fieldOpsMapDate, setFieldOpsMapDate] = useState(() => etDateString());
 const [mobileSection, setMobileSection] = useState<"assignments" | "map" | "rems" | "more">("assignments");
 const [manageUsersOpen, setManageUsersOpen] = useState(false);
 const [adminSection, setAdminSection] = useState<"home" | "users" | "personnel" | "client_comms" | "reports">("home");
@@ -2796,12 +2802,6 @@ const mobileFeedUrl = (url?: string | null) => {
 
 
   const [crewRequestPanelOpen, setCrewRequestPanelOpen] = useState(false);
-  const [isFieldOpsView, setIsFieldOpsView] = useState(false);
-  const [fieldOpsCalendarMode, setFieldOpsCalendarMode] = useState<"month" | "week">("month");
-  const [fieldOpsCalendarMonth, setFieldOpsCalendarMonth] = useState(() => new Date());
-  const [fieldOpsWeekStart, setFieldOpsWeekStart] = useState(() => etDateString());
-  const [fieldOpsSelectedDate, setFieldOpsSelectedDate] = useState<string | null>(null);
-  const [fieldOpsMapDate, setFieldOpsMapDate] = useState(() => etDateString());
 const [nativeRequestOpen, setNativeRequestOpen] = useState(false);
 const [nativeRequestEditingId, setNativeRequestEditingId] = useState<string | null>(null);
 const [nativeRequestEditingRequestId, setNativeRequestEditingRequestId] = useState<string | null>(null);
