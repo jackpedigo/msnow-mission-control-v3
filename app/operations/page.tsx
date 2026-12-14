@@ -78,11 +78,6 @@ export default function OperationsPage() {
       window.location.replace("/?view=fieldops");
     }
   }, [data?.caller.role]);
-  useEffect(() => {
-    const open = () => setPortalCrewRequestOpen(true);
-    window.addEventListener("mission-control:crew-request", open);
-    return () => window.removeEventListener("mission-control:crew-request", open);
-  }, []);
 
   if (!session) return <Login />;
   if (loading) return <main className="grid min-h-screen place-items-center bg-slate-950 text-slate-300">Loading…</main>;
@@ -107,7 +102,7 @@ export default function OperationsPage() {
         <a href="/" className="rounded-lg bg-slate-700 px-3 py-2 text-sm">Mission Control</a><button onClick={() => supabase.auth.signOut()} className="rounded-lg bg-slate-700 px-3 py-2 text-sm">Log out</button>
       </div>
     </header>
-    {fieldOps ? <FieldOpsCalendar data={data} days={days} weekStart={weekStart} setWeekStart={setWeekStart} onOpenAssignment={setSelectedAssignment} /> : <IndividualPortal role={viewingRole} contactId={viewingContactId} assignments={individualAssignments} checkIns={data.checkIns} session={session} reload={reload} />}
+    {fieldOps ? <FieldOpsCalendar data={data} days={days} weekStart={weekStart} setWeekStart={setWeekStart} onOpenAssignment={setSelectedAssignment} /> : <IndividualPortal role={viewingRole} contactId={viewingContactId} assignments={individualAssignments} checkIns={data.checkIns} session={session} reload={reload} onRequestCrew={() => setPortalCrewRequestOpen(true)} />}
     {portalCrewRequestOpen && <PortalCrewRequestOverlay onClose={() => setPortalCrewRequestOpen(false)} onSaved={reload} />}
     {selectedAssignment && <AssignmentDetails assignment={selectedAssignment} checkIns={data.checkIns} onClose={() => setSelectedAssignment(null)} />}
     {availabilityCell && <AvailabilityModal staff={availabilityCell.staff} date={availabilityCell.date} entry={data.availability.find((item) => item.contact_id === availabilityCell.staff.id && item.availability_date === availabilityCell.date)} session={session} onClose={() => setAvailabilityCell(null)} onSaved={async () => { setAvailabilityCell(null); await reload(); }} />}
@@ -184,7 +179,7 @@ function FieldOpsCalendar({ data, days, weekStart, setWeekStart, onOpenAssignmen
   </div>;
 }
 
-function IndividualPortal({ role, contactId, assignments, checkIns, session, reload }: { role: PortalRole; contactId: string; assignments: Assignment[]; checkIns: CheckIn[]; session: any; reload: () => Promise<void> }) {
+function IndividualPortal({ role, contactId, assignments, checkIns, session, reload, onRequestCrew }: { role: PortalRole; contactId: string; assignments: Assignment[]; checkIns: CheckIn[]; session: any; reload: () => Promise<void>; onRequestCrew: () => void }) {
   const today = iso(new Date());
   const tomorrow = iso(plusDays(new Date(), 1));
   const priority = assignments.filter((assignment) => assignment.coverage_date === today || assignment.coverage_date === tomorrow);
@@ -194,13 +189,12 @@ function IndividualPortal({ role, contactId, assignments, checkIns, session, rel
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-xl font-bold">My schedule</h2><p className="text-sm text-slate-400">Today, tomorrow, and upcoming field assignments.</p></div>
-        {canRequestCrew && <button type="button" onClick={() => window.dispatchEvent(new Event("mission-control:crew-request"))} className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold">Request a crew</button>}
+        {canRequestCrew && <button type="button" onClick={onRequestCrew} className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold">Request a crew</button>}
       </div>
       {!contactId && <p className="mt-3 rounded-lg bg-amber-950/40 p-3 text-sm text-amber-100">Your login has not been linked to a contact yet.</p>}
     </section>
     {priority.length > 0 && <section className="mt-4 grid gap-3 lg:grid-cols-2">{priority.map((assignment) => <AssignmentCard key={assignment.id} assignment={assignment} role={role} checkedIn={checkIns.some((entry) => entry.assignment_id === assignment.id && entry.contact_id === contactId)} checkIns={checkIns} session={session} reload={reload} />)}</section>}
-    <section className="mt-4"><OpsMap staff={[]} assignments={assignments} availability={[]} title="" /></section>
-    <section className="mt-4"><h3 className="mb-2 font-bold">Calendar</h3><PersonalCalendar assignments={assignments} /></section>
+    <section className="mt-4 grid gap-4 xl:grid-cols-2"><OpsMap staff={[]} assignments={assignments} availability={[]} title="" /><div><h3 className="mb-2 font-bold">Calendar</h3><PersonalCalendar assignments={assignments} /></div></section>
   </>;
 }
 
