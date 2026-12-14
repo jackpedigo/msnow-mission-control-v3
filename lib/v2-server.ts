@@ -47,13 +47,28 @@ export async function v2Caller(request: NextRequest): Promise<V2Caller> {
   if (!profile) throw new Error("Mission Control account was not found.");
 
   const role = (profile.portal_role || profile.user_type || "desk") as PortalRole;
+  let contactId = profile.contact_id || null;
+  // Individual portals work even before an admin explicitly links the user.
+  // A matching active contact email is sufficient; admins can still override
+  // that relationship from V2 access management.
+  if (!contactId && auth.user.email && ["producer", "reporter", "staff_photog"].includes(role)) {
+    const roleType = role === "staff_photog" ? "photog" : role;
+    const { data: matchedContact } = await admin
+      .from("contacts")
+      .select("id")
+      .ilike("email", auth.user.email)
+      .eq("role_type", roleType)
+      .eq("is_active", true)
+      .maybeSingle();
+    contactId = matchedContact?.id || null;
+  }
   return {
     userId: auth.user.id,
     email: profile.email || auth.user.email || "",
     displayName: auth.user.user_metadata?.full_name || auth.user.email || "Mission Control user",
     role,
     regionScope: profile.region_scope || null,
-    contactId: profile.contact_id || null,
+    contactId,
   };
 }
 

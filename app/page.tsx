@@ -9367,6 +9367,12 @@ const allReporterHitsViaBureau =
             </div>
           ))}
 
+        {Array.isArray(a.special_payload?.crew_check_ins) && a.special_payload.crew_check_ins.length > 0 && (
+          <div className="rounded bg-emerald-950/60 px-2 py-1 text-xs font-semibold text-emerald-200">
+            On scene: {a.special_payload.crew_check_ins.map((entry: any) => entry.name).filter(Boolean).join(" · ")}
+          </div>
+        )}
+
 {(() => {
 
 const roleMap: Record<string, Set<string>> = {};

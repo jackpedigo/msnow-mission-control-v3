@@ -33,6 +33,26 @@ export async function POST(request: NextRequest) {
       .single();
     if (checkInError) throw checkInError;
 
+    // Keep a compact arrival status on the assignment itself. V1 Desk and
+    // Logistics already load special_payload with every assignment, so this
+    // makes arrival status visible there without a separate realtime client.
+    const { data: assignment } = await admin
+      .from("assignments")
+      .select("special_payload")
+      .eq("id", assignmentId)
+      .maybeSingle();
+    const currentArrivals = Array.isArray(assignment?.special_payload?.crew_check_ins)
+      ? assignment.special_payload.crew_check_ins
+      : [];
+    const crew_check_ins = [
+      ...currentArrivals.filter((entry: any) => entry.contact_id !== caller.contactId),
+      { contact_id: caller.contactId, name: caller.displayName, checked_in_at: checkIn.checked_in_at },
+    ];
+    await admin
+      .from("assignments")
+      .update({ special_payload: { ...(assignment?.special_payload || {}), crew_check_ins } })
+      .eq("id", assignmentId);
+
     const { data: producers } = await admin
       .from("assignment_personnel")
       .select("contact_id")

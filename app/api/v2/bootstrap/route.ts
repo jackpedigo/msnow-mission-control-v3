@@ -38,6 +38,17 @@ export async function GET(request: NextRequest) {
     const { data: assignments, error: assignmentsError } = await assignmentQuery;
     if (assignmentsError) throw assignmentsError;
 
+    // Requests live independently of the selected calendar week. Field Ops
+    // needs to see every incoming request until it has been fulfilled.
+    const { data: requests, error: requestsError } = canSeeAllAssignments(caller)
+      ? await admin
+          .from("assignments")
+          .select("*, assignment_personnel(*, contacts(*))")
+          .eq("status", "needs_crew")
+          .order("coverage_date", { ascending: true })
+      : { data: [], error: null };
+    if (requestsError) throw requestsError;
+
     const assignmentIdList = (assignments || []).map((row) => row.id);
     const [{ data: availability, error: availabilityError }, { data: checkIns, error: checkInsError }, { data: notifications, error: notificationsError }] = await Promise.all([
       admin
@@ -84,7 +95,7 @@ export async function GET(request: NextRequest) {
       const state = String(person.base_state || "").toUpperCase();
       return caller.regionScope === "dc" ? ["DC", "MD", "VA"].includes(state) : ["CA", "OR", "WA", "NV", "AZ"].includes(state);
     });
-    return NextResponse.json({ caller, assignments: assignments || [], availability: availability || [], checkIns: checkIns || [], notifications: notifications || [], staff: scopedStaff, portalContacts: portalContacts || [] });
+    return NextResponse.json({ caller, assignments: assignments || [], requests: requests || [], availability: availability || [], checkIns: checkIns || [], notifications: notifications || [], staff: scopedStaff, portalContacts: portalContacts || [] });
   } catch (error: any) {
     console.error("V2 bootstrap error", error);
     return jsonError(error?.message || "Could not load Field Operations.", error?.message === "Unauthorized." ? 401 : 500);
