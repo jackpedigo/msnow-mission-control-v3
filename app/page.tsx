@@ -2439,8 +2439,15 @@ useEffect(() => {
 
     const loadedType = data?.user_type as MissionControlUserType | undefined;
     const loadedPortalRole = data?.portal_role as MissionControlPortalRole | undefined;
+    const fieldOpsRoute = new URLSearchParams(window.location.search).get("view") === "fieldops";
+    const fieldOpsRole = ["field_ops", "dc_field_ops", "west_coast_field_ops"].includes(loadedPortalRole || "");
+    const canOpenFieldOps = fieldOpsRole || loadedType === "admin" || loadedType === "logistics";
+    setIsFieldOpsView(fieldOpsRoute && canOpenFieldOps);
+    if (fieldOpsRoute && canOpenFieldOps) setCrewRequestPanelOpen(true);
     setUserType(
-      loadedType === "admin" || loadedType === "logistics" || loadedType === "desk"
+      fieldOpsRoute && canOpenFieldOps
+        ? "logistics"
+        : loadedType === "admin" || loadedType === "logistics" || loadedType === "desk"
         ? loadedType
         : "desk"
     );
@@ -2456,6 +2463,7 @@ useEffect(() => {
 
 useEffect(() => {
   if (!portalRole || ["admin", "logistics", "desk"].includes(portalRole)) return;
+  if (new URLSearchParams(window.location.search).get("view") === "fieldops") return;
   // Producer/reporter request links intentionally open the existing request
   // workflow rather than bouncing straight back into their portal.
   if (new URLSearchParams(window.location.search).get("v2") === "request") return;
@@ -2788,6 +2796,9 @@ const mobileFeedUrl = (url?: string | null) => {
 
 
   const [crewRequestPanelOpen, setCrewRequestPanelOpen] = useState(false);
+  // Field Ops uses the established three-column Mission Control workspace,
+  // with a deliberately narrower permission set than Logistics.
+  const [isFieldOpsView, setIsFieldOpsView] = useState(false);
 const [nativeRequestOpen, setNativeRequestOpen] = useState(false);
 const [nativeRequestEditingId, setNativeRequestEditingId] = useState<string | null>(null);
 const [nativeRequestEditingRequestId, setNativeRequestEditingRequestId] = useState<string | null>(null);
@@ -12492,7 +12503,7 @@ return (
     {mobileSection === "more" && (
       <section className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-3">
         {userType === "admin" && <button type="button" onClick={openManageUsers} className="w-full rounded-lg bg-cyan-700 px-3 py-3 text-left text-sm font-semibold">Admin</button>}
-        <a href="/operations" className="block w-full rounded-lg bg-violet-700 px-3 py-3 text-left text-sm font-semibold">Field Ops</a>
+        <a href="/?view=fieldops" className="block w-full rounded-lg bg-violet-700 px-3 py-3 text-left text-sm font-semibold">Field Ops</a>
         <button type="button" onClick={() => setShowDeskView(true)} className="w-full rounded-lg bg-slate-800 px-3 py-3 text-left text-sm font-semibold">Open Desk View</button>
         <button type="button" onClick={() => { setActiveTab("archive"); setMobileSection("assignments"); }} className="w-full rounded-lg bg-slate-800 px-3 py-3 text-left text-sm font-semibold">Archive</button>
         <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-red-950 px-3 py-3 text-left text-sm font-semibold">Log Out</button>
@@ -12520,7 +12531,7 @@ return (
       alt="MS NOW"
       className="h-10 w-10 object-contain"
     />
-    <div className="text-lg font-bold">Newsgathering Logistics Mission Control</div>
+    <div className="text-lg font-bold">{isFieldOpsView ? "Field Operations Mission Control" : "Newsgathering Logistics Mission Control"}</div>
   </div>
 
   <div className="flex items-center gap-2">
@@ -12533,14 +12544,18 @@ return (
         Admin
       </button>
     )}
-    <a href="/operations" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Field Ops</a>
-    <button
+    {isFieldOpsView ? (
+      <a href="/" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Logistics View</a>
+    ) : (
+      <a href="/?view=fieldops" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Field Ops</a>
+    )}
+    {!isFieldOpsView && <button
       type="button"
       onClick={() => setShowDeskView(true)}
       className="rounded bg-slate-700 px-3 py-1 text-xs font-semibold hover:bg-slate-600"
     >
       Desk View
-    </button>
+    </button>}
     <button
       type="button"
       onClick={() => supabase.auth.signOut()}
@@ -12557,7 +12572,7 @@ return (
 <section className="h-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-6">
 
   <div className="mb-6 rounded-xl border border-slate-700 bg-slate-800 p-4">
-    <div className="mb-4 flex flex-wrap gap-2">
+    {!isFieldOpsView && <div className="mb-4 flex flex-wrap gap-2">
       <button
         onClick={() => {
           resetForm();
@@ -12627,7 +12642,7 @@ return (
       >
         + STBY
       </button>
-    </div>
+    </div>}
 
     {myNativeCrewRequests.length > 0 && (
       <div className="mb-4 rounded-lg border border-cyan-800/70 bg-slate-950 p-3">
@@ -13761,7 +13776,7 @@ return (
 
   </div>
 
-  {activeTab === "tomorrow" && !tomorrowHasWhiteHouse && (
+{!isFieldOpsView && activeTab === "tomorrow" && !tomorrowHasWhiteHouse && (
     <button
       type="button"
       onClick={() => {
@@ -13776,7 +13791,7 @@ return (
     </button>
   )}
 
-{activeTab === "tomorrow" && !tomorrowHasCapitolHill && (
+{!isFieldOpsView && activeTab === "tomorrow" && !tomorrowHasCapitolHill && (
   <button
     type="button"
     onClick={() => {
@@ -13964,7 +13979,7 @@ return (
                 </button>
               )}
 
-              {(!isSpecialRemote(a) || a.special_type === "custom_remote") && a.status === "fulfilled" && (
+              {!isFieldOpsView && (!isSpecialRemote(a) || a.special_type === "custom_remote") && a.status === "fulfilled" && (
                 <button
                   type="button"
                   disabled={hasEntireShootEmailBeenSent(a) && !shootEmailNeedsUpdate(a)}
@@ -14064,7 +14079,7 @@ return (
             </button>
           )}
 
-        {(!isSpecialRemote(a) || a.special_type === "custom_remote") && a.status === "fulfilled" && (
+        {!isFieldOpsView && (!isSpecialRemote(a) || a.special_type === "custom_remote") && a.status === "fulfilled" && (
           <button
             type="button"
             disabled={hasEntireShootEmailBeenSent(a) && !shootEmailNeedsUpdate(a)}
