@@ -8569,6 +8569,9 @@ const renderCrewRows = (
   roleForManual?: "photog" | "audio" | "reporter" | "producer",
   onAdditionalRoleDrop?: () => void
 ) => {
+  // Default a crew member to the full assignment range unless their coverage
+  // has explicitly been narrowed to specific dates.
+  const assignmentDates = dayBlocks.map((day) => day.date).filter(Boolean);
   const addSelectedContact = (contactId: string) => {
     if (contactId === "add_new") {
       setGroup([...group, { ...emptyCrewRow(), mode: "manual" }]);
