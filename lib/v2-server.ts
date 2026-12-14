@@ -63,6 +63,28 @@ export async function v2Caller(request: NextRequest): Promise<V2Caller> {
     }
   }
 
+  // V3 is intentionally a separate deployment, but it shares V1's database.
+  // Set this server-only value for the first V3 administrator once; it lets
+  // that known email establish its profile without opening registration to
+  // every authenticated Supabase user.
+  const bootstrapAdminEmail = String(process.env.V3_BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+  if (!profile && !error && bootstrapAdminEmail && auth.user.email?.toLowerCase() === bootstrapAdminEmail) {
+    const { data: createdProfile, error: createError } = await admin
+      .from("mission_control_users")
+      .upsert({
+        user_id: auth.user.id,
+        email: auth.user.email,
+        user_type: "admin",
+        portal_role: "admin",
+        region_scope: "all",
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" })
+      .select("user_id, email, display_name, user_type, portal_role, region_scope, contact_id")
+      .single();
+    if (createError) error = createError;
+    else profile = createdProfile;
+  }
+
   if (error || !profile) throw new Error("Mission Control account was not found.");
 
   const role = (profile.portal_role || profile.user_type || "desk") as PortalRole;
