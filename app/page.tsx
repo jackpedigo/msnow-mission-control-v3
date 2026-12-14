@@ -2878,6 +2878,7 @@ const [nativeResourceDatesOpen, setNativeResourceDatesOpen] = useState<"audio" |
   const [assignmentSaving, setAssignmentSaving] = useState(false);
 
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [staffAvailability, setStaffAvailability] = useState<Array<{ contact_id: string; availability_date: string; status: string }>>([]);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [freelancerProfiles, setFreelancerProfiles] = useState<Record<string, FreelancerProfile>>({});
@@ -5097,6 +5098,10 @@ useEffect(() => {
     }
 
     setAssignments(allAssignments);
+    const { data: availability } = await supabase
+      .from("staff_availability")
+      .select("contact_id, availability_date, status");
+    setStaffAvailability(availability || []);
   };
 
   const fetchActivityLog = async () => {
@@ -7181,6 +7186,15 @@ const selectDayLocation = async (dayId: string, feature: any) => {
   setStatus(`${formatLongDate(day?.date)} location set ✅`);
 };
 
+useEffect(() => {
+  const editId = new URLSearchParams(window.location.search).get("edit");
+  if (!editId) return;
+  const assignment = assignments.find((row) => row.id === editId);
+  if (!assignment) return;
+  openDraft(assignment);
+  window.history.replaceState({}, "", window.location.pathname);
+}, [assignments]);
+
 const openOmsPicker = (a: Assignment) => {
   const group = assignmentGroupMembers(a, assignments).filter((day) => day.status !== "canceled" && !["other", "mimir", "card"].includes(day.transmission_type || ""));
   setOmsPickerAssignment(a);
@@ -8559,7 +8573,13 @@ const renderCrewRows = (
 
   const pickerKey = roleForManual || label.toLowerCase();
   const pickerSearch = crewContactSearches[pickerKey] || "";
-  const sortedOptions = [...options].sort((a, b) =>
+  // Field Ops marks staff as Working per date. Keep staff photogs out of the
+  // fulfillment picker unless they are scheduled for at least one requested
+  // shoot day; partial coverage remains available after selection.
+  const eligibleOptions = roleForManual === "photog"
+    ? options.filter((contact) => contact.staff_or_freelance !== "staff" || assignmentDates.some((date) => staffAvailability.some((entry) => entry.contact_id === contact.id && entry.availability_date === date && entry.status === "working")))
+    : options;
+  const sortedOptions = [...eligibleOptions].sort((a, b) =>
     a.full_name.localeCompare(b.full_name)
   );
   const matchingOptions = pickerSearch.trim()
