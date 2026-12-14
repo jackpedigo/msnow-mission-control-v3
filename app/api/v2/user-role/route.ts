@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     await requireAdmin(request);
     const admin = serviceClient();
     const [{ data: users, error: usersError }, { data: contacts, error: contactsError }] = await Promise.all([
-      admin.from("mission_control_users").select("user_id, email, display_name, user_type, portal_role, region_scope, contact_id").order("email"),
+      admin.from("mission_control_users").select("user_id, email, user_type, portal_role, region_scope, contact_id").order("email"),
       admin.from("contacts").select("id, full_name, role_type, staff_or_freelance, is_active").eq("is_active", true).in("role_type", ["reporter", "producer", "photog"]).order("full_name"),
     ]);
     if (usersError) throw usersError;
