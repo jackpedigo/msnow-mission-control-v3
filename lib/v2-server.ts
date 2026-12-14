@@ -35,11 +35,34 @@ export async function v2Caller(request: NextRequest): Promise<V2Caller> {
   const { data: auth, error: authError } = await admin.auth.getUser(token);
   if (authError || !auth.user) throw new Error("Unauthorized.");
 
-  const { data: profile, error } = await admin
+  let { data: profile, error } = await admin
     .from("mission_control_users")
     .select("user_id, email, display_name, user_type, portal_role, region_scope, contact_id")
     .eq("user_id", auth.user.id)
     .maybeSingle();
+
+  // Older Mission Control accounts occasionally have the right email but an
+  // outdated Auth user ID. V1 quietly falls back to Desk in that case, which
+  // made the discrepancy hard to notice. Reconnect the existing profile only
+  // when the authenticated email itself matches it; never create or elevate a
+  // profile for an unknown account.
+  if (!profile && !error && auth.user.email) {
+    const { data: emailProfile, error: emailError } = await admin
+      .from("mission_control_users")
+      .select("user_id, email, display_name, user_type, portal_role, region_scope, contact_id")
+      .ilike("email", auth.user.email)
+      .maybeSingle();
+    if (emailError) error = emailError;
+    if (emailProfile) {
+      const { error: relinkError } = await admin
+        .from("mission_control_users")
+        .update({ user_id: auth.user.id, updated_at: new Date().toISOString() })
+        .eq("user_id", emailProfile.user_id);
+      if (relinkError) error = relinkError;
+      else profile = { ...emailProfile, user_id: auth.user.id };
+    }
+  }
+
   if (error || !profile) throw new Error("Mission Control account was not found.");
 
   const role = (profile.portal_role || profile.user_type || "desk") as PortalRole;
