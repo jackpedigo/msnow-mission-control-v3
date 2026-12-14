@@ -52,6 +52,7 @@ export default function OperationsPage() {
   const [availabilityCell, setAvailabilityCell] = useState<{ staff: Contact; date: string } | null>(null);
   const [adminRole, setAdminRole] = useState<PortalRole>("admin");
   const [adminContactId, setAdminContactId] = useState("");
+  const [portalCrewRequestOpen, setPortalCrewRequestOpen] = useState(false);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => iso(plusDays(weekStart, index))), [weekStart]);
   const reload = useCallback(async (activeSession = session) => {
@@ -77,6 +78,11 @@ export default function OperationsPage() {
       window.location.replace("/?view=fieldops");
     }
   }, [data?.caller.role]);
+  useEffect(() => {
+    const open = () => setPortalCrewRequestOpen(true);
+    window.addEventListener("mission-control:crew-request", open);
+    return () => window.removeEventListener("mission-control:crew-request", open);
+  }, []);
 
   if (!session) return <Login />;
   if (loading) return <main className="grid min-h-screen place-items-center bg-slate-950 text-slate-300">Loading…</main>;
@@ -102,6 +108,7 @@ export default function OperationsPage() {
       </div>
     </header>
     {fieldOps ? <PhotogSchedule data={data} staff={staff} days={days} weekStart={weekStart} setWeekStart={setWeekStart} onOpenAssignment={setSelectedAssignment} onEditAvailability={setAvailabilityCell} /> : <IndividualPortal role={viewingRole} contactId={viewingContactId} assignments={individualAssignments} checkIns={data.checkIns} session={session} reload={reload} />}
+    {portalCrewRequestOpen && <PortalCrewRequestOverlay onClose={() => setPortalCrewRequestOpen(false)} onSaved={reload} />}
     {selectedAssignment && <AssignmentDetails assignment={selectedAssignment} checkIns={data.checkIns} onClose={() => setSelectedAssignment(null)} />}
     {availabilityCell && <AvailabilityModal staff={availabilityCell.staff} date={availabilityCell.date} entry={data.availability.find((item) => item.contact_id === availabilityCell.staff.id && item.availability_date === availabilityCell.date)} session={session} onClose={() => setAvailabilityCell(null)} onSaved={async () => { setAvailabilityCell(null); await reload(); }} />}
   </main>;
@@ -163,21 +170,57 @@ function IndividualPortal({ role, contactId, assignments, checkIns, session, rel
   const today = iso(new Date());
   const tomorrow = iso(plusDays(new Date(), 1));
   const priority = assignments.filter((assignment) => assignment.coverage_date === today || assignment.coverage_date === tomorrow);
+  const canRequestCrew = role === "producer" || role === "reporter";
+
   return <>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold">My schedule</h2><p className="text-sm text-slate-400">Today, tomorrow, and upcoming field assignments.</p></div>{["producer", "reporter"].includes(role) && <a href="/?v2=request" className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold">Request a crew</a>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="text-xl font-bold">My schedule</h2><p className="text-sm text-slate-400">Today, tomorrow, and upcoming field assignments.</p></div>
+        {canRequestCrew && <button type="button" onClick={() => window.dispatchEvent(new Event("mission-control:crew-request"))} className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold">Request a crew</button>}
+      </div>
       {!contactId && <p className="mt-3 rounded-lg bg-amber-950/40 p-3 text-sm text-amber-100">Your login has not been linked to a contact yet.</p>}
     </section>
     {priority.length > 0 && <section className="mt-4 grid gap-3 lg:grid-cols-2">{priority.map((assignment) => <AssignmentCard key={assignment.id} assignment={assignment} role={role} checkedIn={checkIns.some((entry) => entry.assignment_id === assignment.id && entry.contact_id === contactId)} checkIns={checkIns} session={session} reload={reload} />)}</section>}
+    <section className="mt-4"><h3 className="mb-2 font-bold">My assignment map</h3><OpsMap staff={[]} assignments={assignments} availability={[]} /></section>
     <section className="mt-4"><h3 className="mb-2 font-bold">Calendar</h3><PersonalCalendar assignments={assignments} /></section>
   </>;
 }
 
+function PortalCrewRequestOverlay({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === "mission-control-crew-request-closed") {
+        onSaved().finally(onClose);
+      }
+    };
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [onClose, onSaved]);
+
+  return <div className="fixed inset-0 z-[100] bg-black/70 p-3 sm:p-6">
+    <div className="mx-auto h-full max-w-5xl overflow-hidden rounded-2xl border border-slate-600 bg-slate-950 shadow-2xl">
+      <iframe title="Request a crew" src="/?v2=request&embed=1" className="h-full w-full border-0" />
+    </div>
+  </div>;
+}
+
 function AssignmentCard({ assignment, role, checkedIn, checkIns, session, reload }: { assignment: Assignment; role: PortalRole; checkedIn: boolean; checkIns: CheckIn[]; session: any; reload: () => Promise<void> }) {
   const today = assignment.coverage_date === iso(new Date());
-  const arrivals = checkIns.filter((entry) => entry.assignment_id === assignment.id).map((entry) => assignment.assignment_personnel?.find((person) => person.contact_id === entry.contact_id)?.contacts?.full_name).filter(Boolean).join(" · ");
-  const checkIn = async () => { const response = await fetch("/api/v2/check-in", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ assignmentId: assignment.id }) }); if (response.ok) reload(); };
-  return <article className="rounded-2xl border border-slate-700 bg-slate-900 p-4"><div className="flex items-start justify-between gap-3"><div><div className="text-xs font-bold uppercase tracking-wide text-cyan-300">{today ? "Today" : "Tomorrow"}</div><h3 className="mt-1 font-bold">{assignment.title}</h3><p className="mt-1 text-sm text-slate-400">{assignmentTime(assignment)} · {[assignment.location_label, assignment.city, assignment.state].filter(Boolean).join(" — ")}</p></div>{today && role !== "producer" && <button disabled={checkedIn} onClick={checkIn} className={`rounded-lg px-3 py-2 text-sm font-semibold ${checkedIn ? "bg-slate-700 text-slate-300" : "bg-emerald-700"}`}>{checkedIn ? "Checked in" : "Check in"}</button>}</div><div className="mt-3 space-y-1 border-t border-slate-800 pt-3 text-sm">{arrivals && <div className="rounded bg-emerald-950/60 px-2 py-1 text-emerald-200">On scene: {arrivals}</div>}{assignment.assignment_personnel?.map((person) => <div key={person.id}>{person.role === "reporter" ? "Talent" : person.role[0]?.toUpperCase() + person.role.slice(1)}: {person.contacts?.full_name || "TBD"}{person.contacts?.phone ? ` · ${person.contacts.phone}` : ""}</div>)}{assignment.rem_id && <div className="text-cyan-200">REM: {assignment.rem_id}</div>}{role === "staff_photog" && <div className="mt-2 text-cyan-200">Transmission: 201-735-4300 · Ingest: 201-735-3333</div>}</div></article>;
+  const checkIn = async () => {
+    const response = await fetch("/api/v2/check-in", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ assignmentId: assignment.id }) });
+    if (response.ok) await reload();
+  };
+  const isOnScene = (contactId: string) => checkIns.some((entry) => entry.assignment_id === assignment.id && entry.contact_id === contactId);
+
+  return <article className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+    <div className="flex items-start justify-between gap-3"><div><div className="text-xs font-bold uppercase tracking-wide text-cyan-300">{today ? "Today" : "Tomorrow"}</div><h3 className="mt-1 font-bold">{assignment.title}</h3><p className="mt-1 text-sm text-slate-400">{assignmentTime(assignment)} · {[assignment.location_label, assignment.city, assignment.state].filter(Boolean).join(" — ")}</p></div>{today && <button disabled={checkedIn} onClick={checkIn} className={`rounded-lg px-3 py-2 text-sm font-semibold ${checkedIn ? "bg-slate-700 text-slate-300" : "bg-emerald-700"}`}>{checkedIn ? "Checked in" : "Check in"}</button>}</div>
+    <div className="mt-3 space-y-1 border-t border-slate-800 pt-3 text-sm">
+      {assignment.assignment_personnel?.map((person) => <div key={person.id} className="flex items-center gap-1.5">{isOnScene(person.contact_id) && <span aria-label="Checked in" className="text-base font-bold text-emerald-400">✓</span>}<span>{person.role === "reporter" ? "Talent" : person.role[0]?.toUpperCase() + person.role.slice(1)}: {person.contacts?.full_name || "TBD"}{person.contacts?.phone ? ` · ${person.contacts.phone}` : ""}</span></div>)}
+      {assignment.rem_id && <div className="text-cyan-200">REM: {assignment.rem_id}</div>}
+      {role === "staff_photog" && <div className="mt-2 text-cyan-200">Transmission: 201-735-4300 · Ingest: 201-735-3333</div>}
+    </div>
+  </article>;
 }
 
 function PersonalCalendar({ assignments }: { assignments: Assignment[] }) { const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1)); const first = new Date(month.getFullYear(), month.getMonth(), 1); const start = plusDays(first, -((first.getDay() + 6) % 7)); const days = Array.from({ length: 42 }, (_, index) => plusDays(start, index)); return <section className="overflow-hidden rounded-2xl border border-slate-700 bg-slate-900"><div className="flex items-center justify-between border-b border-slate-700 p-3"><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="rounded bg-slate-800 px-3 py-1">←</button><h4 className="font-bold">{monthTitle.format(month)}</h4><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="rounded bg-slate-800 px-3 py-1">→</button></div><div className="grid grid-cols-7 border-b border-slate-700 text-center text-xs font-semibold text-slate-400">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <div key={day} className="p-2">{day}</div>)}</div><div className="grid grid-cols-7">{days.map((date) => { const value = iso(date); const cards = assignments.filter((assignment) => assignment.coverage_date === value); return <div key={value} className={`min-h-28 border-b border-r border-slate-800 p-1.5 ${date.getMonth() === month.getMonth() ? "" : "bg-slate-950/50 text-slate-600"}`}><div className="mb-1 text-xs">{date.getDate()}</div>{cards.map((assignment) => <div key={assignment.id} className="mb-1 rounded bg-cyan-950 px-1.5 py-1 text-[10px] leading-tight text-cyan-100"><div className="font-bold">{assignmentTime(assignment)}</div>{assignment.title}</div>)}</div>; })}</div></section>; }

@@ -6494,6 +6494,14 @@ for (const row of photogs) {
     setNativeRequestOpen(true);
   };
 
+  const isEmbeddedCrewRequest = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("embed") === "1";
+  const closeNativeCrewRequest = () => {
+    setNativeRequestOpen(false);
+    if (isEmbeddedCrewRequest && window.parent !== window) {
+      window.parent.postMessage({ type: "mission-control-crew-request-closed" }, window.location.origin);
+    }
+  };
+
   // Producer and reporter portals intentionally link back to the single,
   // canonical request form.  The old route kept the query string but never
   // opened the form, so it looked like a redirect to Logistics.
@@ -6709,7 +6717,7 @@ for (const row of photogs) {
         if (personnelError) throw new Error(personnelError.message);
       }
 
-      setNativeRequestOpen(false);
+      closeNativeCrewRequest();
       resetForm();
       setNativeRequestEditingId(null);
       setNativeRequestEditingRequestId(null);
@@ -6752,7 +6760,7 @@ for (const row of photogs) {
           .in("id", requestIds);
         if (deleteError) throw new Error(deleteError.message);
       }
-      setNativeRequestOpen(false);
+      closeNativeCrewRequest();
       resetForm();
       setNativeRequestEditingId(null);
       setNativeRequestEditingRequestId(null);
@@ -6840,7 +6848,7 @@ for (const row of photogs) {
   const nativeRequestModal = nativeRequestOpen ? (
     <div className="fixed inset-0 z-[70] overflow-y-auto bg-black/75 p-4 md:p-8">
       <div className="crew-request-modal mx-auto max-w-4xl rounded-xl border border-slate-700 bg-slate-900 p-5 text-white"><style>{`.crew-request-modal label.mb-1 { display: none; } .crew-request-modal .mb-2.text-sm.font-semibold { float:left; margin: .55rem .75rem 0 0; } .crew-request-modal .mb-2.text-sm.font-semibold + .grid { min-height: 2.5rem; }`}</style>
-        <div className="mb-5 flex items-start justify-between gap-4"><h2 className="text-xl font-bold">Request a Crew</h2><button type="button" onClick={() => setNativeRequestOpen(false)} className="rounded bg-slate-700 px-3 py-1 text-sm">Close</button></div>
+        <div className="mb-5 flex items-start justify-between gap-4"><h2 className="text-xl font-bold">Request a Crew</h2><button type="button" onClick={closeNativeCrewRequest} className="rounded bg-slate-700 px-3 py-1 text-sm">Close</button></div>
 
         <div className="grid gap-3 md:grid-cols-2">
           <input value={title} onChange={(e) => setTitle(e.target.value)} className="rounded border border-slate-700 bg-slate-800 p-2" placeholder="Assignment Name" />
@@ -6860,7 +6868,7 @@ for (const row of photogs) {
         {(nativeRequestAudioDates.length > 0 || nativeRequestDroneDates.length > 0 || nativeRequestSecurityDates.length > 0) && <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-300">{[["Audio Op", nativeRequestAudioDates], ["Drone", nativeRequestDroneDates], ["Security", nativeRequestSecurityDates]].filter(([, dates]: any) => dates.length).map(([label, dates]: any) => <span key={label} className="rounded bg-slate-800 px-2 py-1">{label} {nativeCoverageLabel(dates)}</span>)}</div>}
         <textarea value={shootDetails} onChange={(e) => setShootDetails(e.target.value)} className="mt-4 min-h-24 w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-sm" placeholder="Shoot description / details" />
         <div className="mt-4">{nativeContactPicker("Additional people to notify", "notify", contacts, nativeRequestNotifyIds, setNativeRequestNotifyIds)}</div>
-        <div className="mt-4 flex items-center justify-between gap-2">{nativeRequestEditingId ? <button type="button" disabled={nativeRequestSubmitting} onClick={cancelNativeCrewRequest} className="rounded bg-rose-800 px-4 py-2 text-sm font-semibold hover:bg-rose-700 disabled:opacity-50">Cancel Request</button> : <span />}<div className="flex gap-2"><button type="button" onClick={() => setNativeRequestOpen(false)} className="rounded bg-slate-700 px-4 py-2">Close</button><button type="button" disabled={nativeRequestSubmitting} onClick={submitNativeCrewRequest} className="rounded bg-emerald-700 px-4 py-2 font-semibold disabled:opacity-50">{nativeRequestSubmitting ? "Saving…" : nativeRequestEditingId ? "Save Crew Request" : "Submit Crew Request"}</button></div></div>
+        <div className="mt-4 flex items-center justify-between gap-2">{nativeRequestEditingId ? <button type="button" disabled={nativeRequestSubmitting} onClick={cancelNativeCrewRequest} className="rounded bg-rose-800 px-4 py-2 text-sm font-semibold hover:bg-rose-700 disabled:opacity-50">Cancel Request</button> : <span />}<div className="flex gap-2"><button type="button" onClick={closeNativeCrewRequest} className="rounded bg-slate-700 px-4 py-2">Close</button><button type="button" disabled={nativeRequestSubmitting} onClick={submitNativeCrewRequest} className="rounded bg-emerald-700 px-4 py-2 font-semibold disabled:opacity-50">{nativeRequestSubmitting ? "Saving…" : nativeRequestEditingId ? "Save Crew Request" : "Submit Crew Request"}</button></div></div>
       </div>
     </div>
   ) : null;
@@ -9638,6 +9646,12 @@ if (!userType) {
       <div className="text-sm text-slate-400">Loading Mission Control...</div>
     </main>
   );
+}
+
+// Embedded by the Producer/Reporter portal so the canonical crew-request
+// form opens over that portal rather than exposing the Logistics workspace.
+if (isEmbeddedCrewRequest) {
+  return <main className="min-h-screen bg-slate-950 text-white">{nativeRequestModal}</main>;
 }
 
 if ((userType === "desk" || showDeskView) && !crewRequestPanelOpen) {
