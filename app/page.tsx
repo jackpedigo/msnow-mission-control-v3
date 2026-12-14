@@ -2439,8 +2439,15 @@ useEffect(() => {
 
     const loadedType = data?.user_type as MissionControlUserType | undefined;
     const loadedPortalRole = data?.portal_role as MissionControlPortalRole | undefined;
+    const fieldOpsRoute = new URLSearchParams(window.location.search).get("view") === "fieldops";
+    const fieldOpsRole = ["field_ops", "dc_field_ops", "west_coast_field_ops"].includes(loadedPortalRole || "");
+    const canOpenFieldOps = fieldOpsRole || loadedType === "admin" || loadedType === "logistics";
+    setIsFieldOpsView(fieldOpsRoute && canOpenFieldOps);
+    if (fieldOpsRoute && canOpenFieldOps) setCrewRequestPanelOpen(true);
     setUserType(
-      loadedType === "admin" || loadedType === "logistics" || loadedType === "desk"
+      fieldOpsRoute && canOpenFieldOps
+        ? "logistics"
+        : loadedType === "admin" || loadedType === "logistics" || loadedType === "desk"
         ? loadedType
         : "desk"
     );
@@ -2456,6 +2463,7 @@ useEffect(() => {
 
 useEffect(() => {
   if (!portalRole || ["admin", "logistics", "desk"].includes(portalRole)) return;
+  if (new URLSearchParams(window.location.search).get("view") === "fieldops") return;
   // Producer/reporter request links intentionally open the existing request
   // workflow rather than bouncing straight back into their portal.
   if (new URLSearchParams(window.location.search).get("v2") === "request") return;
@@ -2789,6 +2797,7 @@ const mobileFeedUrl = (url?: string | null) => {
 
 
   const [crewRequestPanelOpen, setCrewRequestPanelOpen] = useState(false);
+  const [isFieldOpsView, setIsFieldOpsView] = useState(false);
 const [nativeRequestOpen, setNativeRequestOpen] = useState(false);
 const [nativeRequestEditingId, setNativeRequestEditingId] = useState<string | null>(null);
 const [nativeRequestEditingRequestId, setNativeRequestEditingRequestId] = useState<string | null>(null);
@@ -12517,7 +12526,7 @@ return (
     {mobileSection === "more" && (
       <section className="space-y-2 rounded-xl border border-slate-700 bg-slate-900 p-3">
         {userType === "admin" && <button type="button" onClick={openManageUsers} className="w-full rounded-lg bg-cyan-700 px-3 py-3 text-left text-sm font-semibold">Admin</button>}
-        <a href="/operations" className="block w-full rounded-lg bg-violet-700 px-3 py-3 text-left text-sm font-semibold">Field Ops</a>
+        <a href="/?view=fieldops" className="block w-full rounded-lg bg-violet-700 px-3 py-3 text-left text-sm font-semibold">Field Ops</a>
         <button type="button" onClick={() => setShowDeskView(true)} className="w-full rounded-lg bg-slate-800 px-3 py-3 text-left text-sm font-semibold">Open Desk View</button>
         <button type="button" onClick={() => { setActiveTab("archive"); setMobileSection("assignments"); }} className="w-full rounded-lg bg-slate-800 px-3 py-3 text-left text-sm font-semibold">Archive</button>
         <button type="button" onClick={() => supabase.auth.signOut()} className="w-full rounded-lg bg-red-950 px-3 py-3 text-left text-sm font-semibold">Log Out</button>
@@ -12545,7 +12554,7 @@ return (
       alt="MS NOW"
       className="h-10 w-10 object-contain"
     />
-    <div className="text-lg font-bold">Newsgathering Logistics Mission Control</div>
+    <div className="text-lg font-bold">{isFieldOpsView ? "Field Operations Mission Control" : "Newsgathering Logistics Mission Control"}</div>
   </div>
 
   <div className="flex items-center gap-2">
@@ -12558,7 +12567,11 @@ return (
         Admin
       </button>
     )}
-    <a href="/operations" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Field Ops</a>
+    {isFieldOpsView ? (
+      <a href="/" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Logistics View</a>
+    ) : (
+      <a href="/?view=fieldops" className="rounded bg-violet-700 px-3 py-1 text-xs font-semibold hover:bg-violet-600">Field Ops</a>
+    )}
     <button
       type="button"
       onClick={() => setShowDeskView(true)}
@@ -13762,6 +13775,24 @@ return (
 
 
 <section className="hidden md:block h-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-6">
+  {isFieldOpsView ? (
+    <div>
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div><div className="text-lg font-bold">Confirmed shoots</div><div className="text-xs text-slate-400">Click Edit to open the existing fulfillment pane at left.</div></div>
+      </div>
+      <div className="grid grid-cols-1 gap-3">
+        {Array.from({ length: 7 }, (_, index) => addDays(todayStr, index)).map((date) => {
+          const shoots = assignments
+            .filter((assignment) => assignment.coverage_date === date && assignment.status === "fulfilled")
+            .sort((a, b) => (a.live_ready_time_et || a.roll_time_et || "").localeCompare(b.live_ready_time_et || b.roll_time_et || ""));
+          return <section key={date} className="rounded-xl border border-slate-700 bg-slate-800 p-3">
+            <div className="mb-2 text-sm font-bold">{formatLongDate(date)}</div>
+            {shoots.length ? <div className="space-y-2">{shoots.map((assignment) => <div key={assignment.id} className="rounded-lg border border-slate-700 bg-slate-900 p-3"><div className="text-xs font-semibold text-cyan-200">{assignment.live_ready_time_et || assignment.roll_time_et || "Time TBD"}</div><div className="mt-1 font-semibold">{assignment.state ? `${assignment.state}/` : ""}{assignment.title}</div><div className="mt-1 text-xs text-slate-400">{assignment.location_label || [assignment.city, assignment.state].filter(Boolean).join(", ")}</div><button type="button" onClick={async () => { if (await acquireEditLock(assignment)) openDraft(assignment); }} className="mt-3 rounded bg-slate-700 px-3 py-1 text-xs font-semibold hover:bg-slate-600">Edit</button></div>)}</div> : <div className="py-2 text-xs text-slate-500">No confirmed shoots.</div>}
+          </section>;
+        })}
+      </div>
+    </div>
+  ) : <>
   <div className="mb-4 flex flex-wrap items-center gap-2">
 
 
@@ -14531,7 +14562,8 @@ return `
     </div>
   </div>
   
-)}
+  )}
+  </>}
 </section>
 </div>
 {liveNotice && (

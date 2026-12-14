@@ -199,7 +199,7 @@ function IndividualPortal({ role, contactId, assignments, checkIns, session, rel
       {!contactId && <p className="mt-3 rounded-lg bg-amber-950/40 p-3 text-sm text-amber-100">Your login has not been linked to a contact yet.</p>}
     </section>
     {priority.length > 0 && <section className="mt-4 grid gap-3 lg:grid-cols-2">{priority.map((assignment) => <AssignmentCard key={assignment.id} assignment={assignment} role={role} checkedIn={checkIns.some((entry) => entry.assignment_id === assignment.id && entry.contact_id === contactId)} checkIns={checkIns} session={session} reload={reload} />)}</section>}
-    <section className="mt-4"><h3 className="mb-2 font-bold">My assignment map</h3><OpsMap staff={[]} assignments={assignments} availability={[]} /></section>
+    <section className="mt-4"><OpsMap staff={[]} assignments={assignments} availability={[]} title="" /></section>
     <section className="mt-4"><h3 className="mb-2 font-bold">Calendar</h3><PersonalCalendar assignments={assignments} /></section>
   </>;
 }
@@ -251,7 +251,7 @@ function MapboxLocationInput({ value, onChange, onPick }: { value: string; onCha
 
 async function geocode(label: string): Promise<GeoResult | null> { const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN; if (!token || !label.trim()) return null; const response = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(label)}.json?limit=1&access_token=${token}`); const payload = await response.json(); const feature = payload.features?.[0]; return feature ? { label: feature.place_name, longitude: feature.center[0], latitude: feature.center[1] } : null; }
 
-function OpsMap({ staff, assignments, availability }: { staff: Contact[]; assignments: Assignment[]; availability: Availability[] }) {
+function OpsMap({ staff, assignments, availability, title = "Crew map" }: { staff: Contact[]; assignments: Assignment[]; availability: Availability[]; title?: string }) {
   const [coverageDate, setCoverageDate] = useState(iso(new Date()));
   const node = useRef<HTMLDivElement | null>(null);
   const map = useRef<mapboxgl.Map | null>(null);
@@ -270,9 +270,25 @@ function OpsMap({ staff, assignments, availability }: { staff: Contact[]; assign
       const marker = document.createElement("div"); marker.className = "rounded-full border-2 border-white bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white"; marker.textContent = person.full_name;
       markers.push(new mapboxgl.Marker({ element: marker }).setLngLat([longitude, latitude]).setPopup(new mapboxgl.Popup({ offset: 20 }).setText(entry?.effective_location_label || homeBase(person))).addTo(map.current!));
     });
-    dayAssignments.forEach((assignment) => { if (assignment.longitude == null || assignment.latitude == null) return; const marker = document.createElement("div"); marker.className = "rounded-full border-2 border-white bg-cyan-600 px-2 py-1 text-[10px] font-bold text-white"; marker.textContent = assignment.title; markers.push(new mapboxgl.Marker({ element: marker }).setLngLat([assignment.longitude, assignment.latitude]).addTo(map.current!)); });
-    return () => markers.forEach((marker) => marker.remove());
+    let cancelled = false;
+    const addAssignmentMarkers = async () => {
+      for (const assignment of dayAssignments) {
+        let longitude = assignment.longitude;
+        let latitude = assignment.latitude;
+        if (longitude == null || latitude == null) {
+          const lookup = [assignment.location_label, assignment.city, assignment.state].filter(Boolean).join(", ");
+          const result = await geocode(lookup);
+          longitude = result?.longitude ?? null;
+          latitude = result?.latitude ?? null;
+        }
+        if (cancelled || longitude == null || latitude == null || !map.current) continue;
+        const marker = document.createElement("div"); marker.className = "rounded-full border-2 border-white bg-cyan-600 px-2 py-1 text-[10px] font-bold text-white"; marker.textContent = assignment.title;
+        markers.push(new mapboxgl.Marker({ element: marker }).setLngLat([longitude, latitude]).addTo(map.current));
+      }
+    };
+    void addAssignmentMarkers();
+    return () => { cancelled = true; markers.forEach((marker) => marker.remove()); };
   }, [staff, dayAssignments, dayAvailability]);
   if (!process.env.NEXT_PUBLIC_MAPBOX_TOKEN) return <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-400">Mapbox is not configured.</section>;
-  return <section className="overflow-hidden rounded-2xl border border-slate-700 bg-slate-900"><div className="flex items-center justify-between gap-2 border-b border-slate-700 px-4 py-3"><div className="font-bold">Crew map</div><select value={coverageDate} onChange={(event) => setCoverageDate(event.target.value)} className="rounded bg-slate-800 px-2 py-1 text-xs">{dates.map((date) => <option key={date} value={date}>{dayTitle.format(new Date(`${date}T12:00:00Z`))}</option>)}</select></div><div ref={node} className="h-[560px] w-full" /></section>;
+  return <section className="overflow-hidden rounded-2xl border border-slate-700 bg-slate-900"><div className="flex items-center justify-between gap-2 border-b border-slate-700 px-4 py-3">{title ? <div className="font-bold">{title}</div> : <span />}{dates.length > 0 && <select value={coverageDate} onChange={(event) => setCoverageDate(event.target.value)} className="rounded bg-slate-800 px-2 py-1 text-xs">{dates.map((date) => <option key={date} value={date}>{dayTitle.format(new Date(`${date}T12:00:00Z`))}</option>)}</select>}</div><div ref={node} className="h-[560px] w-full" /></section>;
 }
